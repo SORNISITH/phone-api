@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{call .T "Continue with phone number"}}</title>
+<style>
+:root{color-scheme:var(--nz-scheme,light dark);--bg:var(--nz-bg,#f2f2f2);--panel:var(--nz-panel,#fff);--line:var(--nz-line,#c8c8c8);--text:var(--nz-text,#222);--muted:var(--nz-muted,#636363);--primary:var(--nz-primary,#1f5fa8);--on:var(--nz-on-primary,#fff);--bad:var(--nz-bad,#c0392b)}
+@media(prefers-color-scheme:dark){:root{--bg:var(--nz-bg,#15181c);--panel:var(--nz-panel,#1d2126);--line:var(--nz-line,#3a4048);--text:var(--nz-text,#e4e6e8);--muted:var(--nz-muted,#a0a6ad);--primary:var(--nz-primary,#7db2ee);--on:var(--nz-on-primary,#10151b);--bad:var(--nz-bad,#ff9085)}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1rem;background:var(--bg);color:var(--text);font:16px/1.5 var(--nz-font,Iosevka,ui-monospace,Menlo,Consolas,"Noto Sans Khmer",monospace)}
+main{width:100%;max-width:25rem;display:grid;gap:var(--nz-gap,12px);padding:1.25rem;background:var(--panel);border:var(--nz-border,1px solid var(--line));border-radius:var(--nz-round,0);box-shadow:var(--nz-shadow,none)}
+h1{margin:0;font-size:1.2rem}p{margin:0}.muted{color:var(--muted);font-size:.9rem}
+form,.step{display:grid;gap:var(--nz-gap,12px)}label{display:grid;gap:.25rem}
+input,button,.button{width:100%;min-height:2.75rem;padding:.5rem .75rem;border:1px solid var(--line);border-radius:var(--nz-round,0);background:var(--panel);color:var(--text);font:inherit;text-align:center;text-decoration:none}
+input{text-align:left}#code{font-size:1.6rem;letter-spacing:.4em;text-align:center}
+button,.button{cursor:pointer;display:block}.primary{background:var(--primary);border-color:var(--primary);color:var(--on)}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px}button:disabled{opacity:.6;cursor:wait}
+#error{color:var(--bad)}a{color:var(--primary)}.or{display:flex;align-items:center;gap:.75rem;color:var(--muted)}.or:before,.or:after{content:"";flex:1;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<main data-api="{{.API}}" data-callback="{{.Callback}}">
+<h1>{{call .T "Continue with phone number"}}</h1>
+<div class="step" id="start">
+{{if .Telegram}}<button class="primary" id="telegram">{{call .T "Use Telegram, free"}}</button>
+<p class="muted">{{call .T "Telegram opens. Share your number there and you get a code."}}</p>{{end}}
+{{if and .Telegram .Senders}}<div class="or">{{call .T "or"}}</div>{{end}}
+{{if .Senders}}<form id="number">
+<label>{{call .T "Phone number"}}<input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="012 345 678" required></label>
+{{range .Senders}}<button name="way" value="{{.Name}}">{{call $.T "Send the code"}}: {{.Label}}</button>{{end}}
+</form>{{end}}
+</div>
+<form id="confirm" hidden>
+<a class="button primary" id="open" target="_blank" rel="noopener" hidden>{{call .T "Open Telegram"}}</a>
+<label>{{call .T "Code with 6 numbers"}}<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
+<button class="primary">{{call .T "Sign in"}}</button>
+<button type="button" id="again">{{call .T "Start again"}}</button>
+</form>
+<p id="error" role="alert"></p>
+<p class="muted"><a href="/">{{call .T "Back"}}</a></p>
+</main>
+<script>
+const $ = (q) => document.querySelector(q), main = $("main").dataset, code = $("#code")
+let id = ""
+async function post(path, body, button) {
+  $("#error").textContent = ""; button.disabled = true
+  try {
+    const answer = await fetch(main.api + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    const out = await answer.json().catch(() => ({}))
+    if (!answer.ok) throw new Error(out.error || answer.status)
+    return out
+  } catch (e) { $("#error").textContent = e.message } finally { button.disabled = false }
+}
+function next(out) {
+  if (!out) return
+  id = out.id; $("#start").hidden = true; $("#confirm").hidden = false
+  $("#open").hidden = !out.link; if (out.link) $("#open").href = out.link
+  code.value = ""; if (!out.link) code.focus()
+}
+$("#telegram")?.addEventListener("click", async (e) => {
+  const tab = open("", "_blank"), out = await post("/start", { way: "telegram" }, e.currentTarget)
+  if (tab) { if (out) { tab.opener = null; tab.location = out.link } else tab.close() }
+  next(out)
+})
+$("#number")?.addEventListener("submit", async (e) => {
+  e.preventDefault()
+  const button = e.submitter || $("#number button")
+  next(await post("/start", { way: button.value, phone: e.target.phone.value }, button))
+})
+$("#confirm").addEventListener("submit", async (e) => {
+  e.preventDefault()
+  const out = await post("/check", { id, code: code.value }, e.submitter || $("#confirm button"))
+  if (out) { const to = new URL(main.callback, location); to.searchParams.set("token", out.token); location.replace(to) } else code.select()
+})
+code.addEventListener("input", () => { if (code.value.length === 6) $("#confirm").requestSubmit() })
+$("#again").addEventListener("click", () => { $("#start").hidden = false; $("#confirm").hidden = true; $("#error").textContent = "" })
+</script>
+</body>
+</html>
