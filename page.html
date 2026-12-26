@@ -21,8 +21,8 @@ button,.button{cursor:pointer;display:block}.primary{background:var(--primary);b
 </head>
 <body>
 <main data-api="{{.API}}" data-callback="{{.Callback}}">
-<h1>{{call .T "Continue with phone number"}}</h1>
-<div class="step" id="start">
+<h1 part="title">{{call .T "Continue with phone number"}}</h1>
+<div part="start" class="step" id="start">
 {{if .Telegram}}<button class="primary" id="telegram">{{call .T "Use Telegram, free"}}</button>
 <p class="muted">{{call .T "Telegram opens. Share your number there and you get a code."}}</p>{{end}}
 {{if and .Telegram .Senders}}<div class="or">{{call .T "or"}}</div>{{end}}
@@ -31,14 +31,14 @@ button,.button{cursor:pointer;display:block}.primary{background:var(--primary);b
 {{range .Senders}}<button name="way" value="{{.Name}}">{{call $.T "Send the code"}}: {{.Label}}</button>{{end}}
 </form>{{end}}
 </div>
-<form id="confirm" hidden>
+<form part="confirm" id="confirm" hidden>
 <a class="button primary" id="open" target="_blank" rel="noopener" hidden>{{call .T "Open Telegram"}}</a>
 <label>{{call .T "Code with 6 numbers"}}<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
 <button class="primary">{{call .T "Sign in"}}</button>
 <button type="button" id="again">{{call .T "Start again"}}</button>
 </form>
-<p id="error" role="alert"></p>
-<p class="muted"><a href="/">{{call .T "Back"}}</a></p>
+<p part="message" id="error" role="alert"></p>
+<p part="back" class="muted"><a href="/">{{call .T "Back"}}</a></p>
 </main>
 <script>
 const $ = (q) => document.querySelector(q), main = $("main").dataset, code = $("#code")
