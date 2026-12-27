@@ -245,15 +245,13 @@ func (m *Module) Start(ctx context.Context, way, phone, ip string) (id, link str
 	if _, err := m.table.Exec(ctx, "DELETE FROM {t} WHERE created_at < ?", since(25*time.Hour)); err != nil {
 		return "", "", err
 	}
-	if err := m.limit(ctx, perAddress, time.Hour, "ip = ?", ip); err != nil {
-		return "", "", err
-	}
+	perIP := func(tx dbtable.Conn) error { return m.limit(ctx, tx, perAddress, time.Hour, "ip = ?", ip) }
 	if way == telegram && m.config.Bot != nil {
 		bot, err := m.config.Bot.Name(ctx)
 		if err != nil {
 			return "", "", err
 		}
-		return l.ID, "https://t.me/" + bot + "?start=login_" + l.ID, m.table.Insert(ctx, l)
+		return l.ID, "https://t.me/" + bot + "?start=login_" + l.ID, m.save(ctx, l, perIP)
 	}
 	i := slices.IndexFunc(m.config.Senders, func(s Sender) bool { return s.Name == way })
 	if i < 0 {
@@ -265,16 +263,15 @@ func (m *Module) Start(ctx context.Context, way, phone, ip string) (id, link str
 	if !slices.ContainsFunc(m.config.Countries, func(code string) bool { return code == "*" || strings.HasPrefix(l.Phone, "+"+code) }) {
 		return "", "", &Error{http.StatusBadRequest, "we cannot send a code to this country"}
 	}
-	if err := errors.Join(m.limit(ctx, perPhone, time.Hour, "phone = ? AND way <> 'telegram'", l.Phone), m.limit(ctx, m.config.MaxPerDay, 24*time.Hour, "way <> ?", telegram)); err != nil {
-		return "", "", err
-	}
 	code, err := newCode()
 	if err != nil {
 		return "", "", err
 	}
 	l.Code = hash(l.ID + code)
 	// Saved first, so a failed message counts too.
-	if err := m.table.Insert(ctx, l); err != nil {
+	if err := m.save(ctx, l, perIP, func(tx dbtable.Conn) error {
+		return errors.Join(m.limit(ctx, tx, perPhone, time.Hour, "phone = ? AND way <> 'telegram'", l.Phone), m.limit(ctx, tx, m.config.MaxPerDay, 24*time.Hour, "way <> ?", telegram))
+	}); err != nil {
 		return "", "", err
 	}
 	if err := m.config.Senders[i].Send(ctx, l.Phone, code); err != nil {
@@ -284,10 +281,21 @@ func (m *Module) Start(ctx context.Context, way, phone, ip string) (id, link str
 	return l.ID, "", nil
 }
 
+// save [Private]: saves a new login when all limits allow it, one at a time.
+func (m *Module) save(ctx context.Context, l login, limits ...func(tx dbtable.Conn) error) error {
+	return dbtable.Locked(ctx, m.config.DB, m.config.Dialect, m.table.Name, func(tx dbtable.Conn) error {
+		for _, limit := range limits {
+			if err := limit(tx); err != nil {
+				return err
+			}
+		}
+		return m.table.In(tx).Insert(ctx, l)
+	})
+}
+
 // limit [Private]: refuses more than most logins in the time.
-// shortcut: some at the same moment can pass together, enough against misuse.
-func (m *Module) limit(ctx context.Context, most int, in time.Duration, where string, value any) error {
-	last, err := m.table.Find(ctx, "WHERE "+where+" AND created_at > ? LIMIT ?", value, since(in), most)
+func (m *Module) limit(ctx context.Context, tx dbtable.Conn, most int, in time.Duration, where string, value any) error {
+	last, err := m.table.In(tx).Find(ctx, "WHERE "+where+" AND created_at > ? LIMIT ?", value, since(in), most)
 	if err == nil && len(last) >= most {
 		err = &Error{http.StatusTooManyRequests, "too many codes, try again later"}
 	}
