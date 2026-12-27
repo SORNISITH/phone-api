@@ -99,6 +99,9 @@ var _ interface {
 	authapi.CallbackProvider
 } = (*Module)(nil)
 
+//go:embed page.js
+var pageScript []byte
+
 //go:embed page.html
 var pageHTML string
 
@@ -148,6 +151,11 @@ func (m *Module) Init() error {
 		return fmt.Errorf("phone-api: %w", err)
 	}
 	group := c.Router.Group(c.Prefix)
+	group.GET("/page.js", func(g *gin.Context) {
+		g.Header("Cache-Control", "no-cache")
+		g.Header("X-Content-Type-Options", "nosniff")
+		g.Data(http.StatusOK, "text/javascript; charset=utf-8", pageScript)
+	})
 	group.POST("/start", m.handleStart)
 	group.POST("/check", m.handleCheck)
 	if c.Bot != nil {

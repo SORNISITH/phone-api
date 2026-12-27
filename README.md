@@ -53,6 +53,7 @@ phoneapi.Config{Senders: []phoneapi.Sender{
 
 | Method | Path | Returns |
 | --- | --- | --- |
+| `GET` | `/api/phone/page.js` | script of the page |
 | `POST` | `/api/phone/start` `{"way": "whatsapp", "phone": "012 345 678"}` | `{"id": "", "link": ""}`; `429` too many |
 | `POST` | `/api/phone/check` `{"id": "", "code": "123456"}` | token for the login; `400` wrong code |
 
