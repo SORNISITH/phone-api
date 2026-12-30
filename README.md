@@ -1,5 +1,7 @@
 # phone-api: Login with a phone number, without SMS
 
+**[Example](https://sornisith.github.io/example/phone-api)**
+
 People sign in with their phone number. Free: they share the number with your Telegram bot. Paid: a code by Telegram Gateway, WhatsApp or your own sender.
 
 ## Configuration
